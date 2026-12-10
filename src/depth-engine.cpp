@@ -337,50 +337,69 @@ struct Filter {
 	std::string last_status;
 };
 
-bool is_contract_shader(obs_source_t *f)
+// Un filtro que usa el contrato, con el prefijo de sus ajustes
+struct Target {
+	obs_source_t *src;
+	std::string prefix; // "" en obs-shaderfilter, "<pack>." en Schnusky FX
+	bool wants_size;    // obs-shaderfilter necesita depth_size; Schnusky FX lee el tamaño de la textura
+};
+
+bool contract_target(obs_source_t *f, Target &t)
 {
-	if (strcmp(obs_source_get_unversioned_id(f), "shader_filter") != 0)
+	const char *id = obs_source_get_unversioned_id(f);
+	bool shader = strcmp(id, "shader_filter") == 0;
+	bool fx = strcmp(id, "schnusky_fx_filter") == 0;
+	if (!shader && !fx)
 		return false;
 	obs_data_t *s = obs_source_get_settings(f);
-	// obs-shaderfilter guarda por defecto cada uniform con valor inicial; estos dos son del contrato
-	bool yes = obs_data_has_default_value(s, "depth_gamma") && obs_data_has_default_value(s, "depth_edge_bias");
+	std::string prefix = fx ? std::string(obs_data_get_string(s, "pack")) + "." : "";
+	// Los dos filtros guardan por defecto cada parámetro con valor inicial; estos dos son del contrato
+	bool yes = obs_data_has_default_value(s, (prefix + "depth_gamma").c_str()) &&
+		   obs_data_has_default_value(s, (prefix + "depth_edge_bias").c_str());
 	obs_data_release(s);
+	if (yes)
+		t = Target{f, prefix, shader};
 	return yes;
 }
 
 void collect(obs_source_t *, obs_source_t *child, void *param)
 {
-	auto *v = static_cast<std::vector<obs_source_t *> *>(param);
-	if (is_contract_shader(child))
-		v->push_back(obs_source_get_ref(child));
+	auto *v = static_cast<std::vector<Target> *>(param);
+	Target t;
+	if (contract_target(child, t)) {
+		t.src = obs_source_get_ref(child);
+		v->push_back(t);
+	}
 }
 
-// Pone el mapa en los shaders del contrato de la fuente; devuelve cuántos cambió
+// Pone el mapa en los filtros del contrato de la fuente; devuelve cuántos cambió
 int apply(obs_source_t *parent, const std::string &map, uint32_t w, uint32_t h)
 {
-	std::vector<obs_source_t *> shaders;
-	obs_source_enum_filters(parent, collect, &shaders);
+	std::vector<Target> targets;
+	obs_source_enum_filters(parent, collect, &targets);
 	int changed = 0;
-	for (obs_source_t *f : shaders) {
-		obs_data_t *s = obs_source_get_settings(f);
-		bool same = map == obs_data_get_string(s, "depth_map") &&
-			    obs_data_get_double(s, "depth_size_0") == (double)w &&
-			    obs_data_get_double(s, "depth_size_1") == (double)h;
+	for (const Target &t : targets) {
+		std::string km = t.prefix + "depth_map", kw = t.prefix + "depth_size_0", kh = t.prefix + "depth_size_1";
+		obs_data_t *s = obs_source_get_settings(t.src);
+		bool same = map == obs_data_get_string(s, km.c_str()) &&
+			    (!t.wants_size || (obs_data_get_double(s, kw.c_str()) == (double)w &&
+					       obs_data_get_double(s, kh.c_str()) == (double)h));
 		obs_data_release(s);
 		if (!same) {
 			obs_data_t *u = obs_data_create();
-			obs_data_set_string(u, "depth_map", map.c_str());
-			obs_data_set_double(u, "depth_size_0", (double)w);
-			obs_data_set_double(u, "depth_size_1", (double)h);
-			obs_source_update(f, u);
+			obs_data_set_string(u, km.c_str(), map.c_str());
+			if (t.wants_size) {
+				obs_data_set_double(u, kw.c_str(), (double)w);
+				obs_data_set_double(u, kh.c_str(), (double)h);
+			}
+			obs_source_update(t.src, u);
 			obs_data_release(u);
 			changed++;
 		}
-		obs_source_release(f);
+		obs_source_release(t.src);
 	}
 	return changed;
 }
-
 void enqueue(Filter *f, const std::string &file, bool force)
 {
 	Job job;
@@ -471,7 +490,7 @@ void tick(void *data, float seconds)
 	if (!map.empty()) {
 		int n = apply(parent, map, w, h);
 		if (n)
-			obs_log(LOG_INFO, "'%s': mapa aplicado a %d shader(s)", obs_source_get_name(parent), n);
+			obs_log(LOG_INFO, "'%s': mapa aplicado a %d filtro(s)", obs_source_get_name(parent), n);
 	}
 	if (status != f->last_status) {
 		f->last_status = status;

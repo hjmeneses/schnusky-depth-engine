@@ -14,6 +14,7 @@
 #include "depth-engine.hpp"
 #include "depth-model.hpp"
 #include "depth-png.h"
+#include "model-download.hpp"
 #include "sha256.h"
 
 #include <obs-module.h>
@@ -66,6 +67,7 @@ struct Job {
 	std::string model_path;
 	int max_side;
 	bool force;
+	bool download = false; // bajar el modelo antes de calcular
 };
 
 std::string text(const char *key)
@@ -131,6 +133,7 @@ public:
 			std::lock_guard<std::mutex> l(m);
 			quit = true;
 		}
+		quitting = true;
 		cv.notify_all();
 		if (thread.joinable())
 			thread.join();
@@ -186,8 +189,33 @@ private:
 			job.st->status = status;
 	}
 
+	static bool download(const Job &job, std::string &err)
+	{
+		progress(job, fmt("Status.Downloading", "0 %"));
+		auto cb = [&job](double f) {
+			if (Worker::get().quitting)
+				return false;
+			{
+				std::lock_guard<std::mutex> l(job.st->m);
+				if (job.st->dead)
+					return false;
+			}
+			if (f >= 0.0)
+				progress(job, fmt("Status.Downloading", std::to_string((int)(f * 100.0)) + " %"));
+			return true;
+		};
+		return depth::download_model(job.model_path, cb, err);
+	}
+
 	static void process(const Job &job)
 	{
+		if (job.download && !os_file_exists(job.model_path.c_str())) {
+			std::string err;
+			if (!download(job, err)) {
+				finish(job, "", 0, 0, fmt("Status.Error", err));
+				return;
+			}
+		}
 		if (job.file.empty() || !os_file_exists(job.file.c_str())) {
 			finish(job, "", 0, 0, text("Status.NoImage"));
 			return;
@@ -201,15 +229,21 @@ private:
 			return;
 		}
 
-		// 2. Caché, con la clave de §8
 		std::string err, model_sha;
-		if (!depth::Model::get().hash(job.model_path, model_sha, err)) {
+		bool is_default = job.model_path == default_model_path();
+
+		// 2. Caché, con la clave de §8. Sin el modelo por defecto se usa su SHA-256 conocido: los mapas
+		// ya calculados siguen sirviendo aunque falte el archivo.
+		bool have_model = os_file_exists(job.model_path.c_str());
+		if (!have_model && is_default) {
+			model_sha = depth::kModelSha256;
+		} else if (!depth::Model::get().hash(job.model_path, model_sha, err)) {
 			finish(job, "", 0, 0, fmt("Status.Error", err));
 			return;
 		}
 		char src_sha[65];
 		if (!sha256_file_hex(job.file.c_str(), src_sha)) {
-			finish(job, "", 0, 0, fmt("Status.Error", "no se pudo leer la foto"));
+			finish(job, "", 0, 0, fmt("Status.Error", text("Error.ReadImage")));
 			return;
 		}
 		std::string key_text = std::string("schnusky-depth\n") + std::to_string(kContractVersion) + "\n" +
@@ -230,6 +264,12 @@ private:
 		}
 
 		// 3. El modelo: la sesión de ONNX Runtime se carga solo aquí, cuando hace falta calcular
+		if (!have_model) {
+			finish(job, "", 0, 0,
+			       is_default ? text("Status.NeedModel")
+					  : fmt("Status.Error", fmt("Error.NoModel", job.model_path)));
+			return;
+		}
 		progress(job, text("Status.LoadingModel"));
 		if (!depth::Model::get().ensure(job.model_path, err)) {
 			finish(job, "", 0, 0, fmt("Status.Error", err));
@@ -245,7 +285,7 @@ private:
 		bool bgra = format == GS_BGRA || format == GS_BGRX;
 		if (!pixels || !pw || !ph || !(bgra || format == GS_RGBA)) {
 			bfree(pixels);
-			finish(job, "", 0, 0, fmt("Status.Error", "no se pudo decodificar la foto"));
+			finish(job, "", 0, 0, fmt("Status.Error", text("Error.DecodeImage")));
 			return;
 		}
 		std::vector<uint8_t> rgba((size_t)pw * ph * 4);
@@ -288,7 +328,7 @@ private:
 
 		os_mkdirs(dir.c_str());
 		if (!depth_png_write(png.c_str(), map.data(), w, h)) {
-			finish(job, "", 0, 0, fmt("Status.Error", "no se pudo escribir la caché"));
+			finish(job, "", 0, 0, fmt("Status.Error", text("Error.WriteCache")));
 			return;
 		}
 		char when[32];
@@ -326,6 +366,9 @@ private:
 	std::deque<Job> queue;
 	std::thread thread;
 	bool quit = false;
+
+public:
+	std::atomic<bool> quitting{false}; // corta una descarga en curso al cerrar OBS
 };
 
 // ---- El filtro ----------------------------------------------------------------------------------
@@ -400,7 +443,7 @@ int apply(obs_source_t *parent, const std::string &map, uint32_t w, uint32_t h)
 	}
 	return changed;
 }
-void enqueue(Filter *f, const std::string &file, bool force)
+void enqueue(Filter *f, const std::string &file, bool force, bool download = false)
 {
 	Job job;
 	{
@@ -409,7 +452,7 @@ void enqueue(Filter *f, const std::string &file, bool force)
 		f->st->busy = true;
 		f->st->map.clear();
 		f->st->status = text("Status.Queued");
-		job = Job{f->st, ++f->st->generation, file, f->st->model_path, f->st->max_side, force};
+		job = Job{f->st, ++f->st->generation, file, f->st->model_path, f->st->max_side, force, download};
 	}
 	Worker::get().push(std::move(job));
 }
@@ -516,6 +559,33 @@ bool recompute_clicked(obs_properties_t *, obs_property_t *, void *data)
 	return false;
 }
 
+bool download_clicked(obs_properties_t *, obs_property_t *, void *data)
+{
+	auto *f = static_cast<Filter *>(data);
+	// Siempre a la ruta por defecto: si el filtro apuntaba a otra, vuelve a la del modelo descargado
+	std::string file;
+	{
+		std::lock_guard<std::mutex> l(f->st->m);
+		file = f->st->file;
+	}
+	obs_source_t *parent = obs_filter_get_parent(f->self);
+	if (file.empty() && parent) {
+		obs_data_t *ps = obs_source_get_settings(parent);
+		file = obs_data_get_string(ps, "file");
+		obs_data_release(ps);
+	}
+	std::string def = default_model_path();
+	obs_data_t *s = obs_source_get_settings(f->self);
+	if (def != obs_data_get_string(s, "model_path")) {
+		obs_data_set_string(s, "model_path", def.c_str());
+		obs_source_update(f->self, nullptr);
+	}
+	obs_data_release(s);
+	// enqueue deja st->file puesto: el tick no encola otro trabajo encima de la descarga
+	enqueue(f, file, false, true);
+	return false;
+}
+
 obs_properties_t *properties(void *data)
 {
 	auto *f = static_cast<Filter *>(data);
@@ -532,6 +602,8 @@ obs_properties_t *properties(void *data)
 	obs_properties_add_text(props, "help", obs_module_text("Prop.Help"), OBS_TEXT_INFO);
 	obs_properties_add_path(props, "model_path", obs_module_text("Prop.Model"), OBS_PATH_FILE, "ONNX (*.onnx)",
 				nullptr);
+	if (!os_file_exists(default_model_path().c_str()))
+		obs_properties_add_button2(props, "download", obs_module_text("Prop.Download"), download_clicked, f);
 	obs_properties_add_int(props, "max_side", obs_module_text("Prop.MaxSide"), 256, 4096, 64);
 	obs_properties_add_button2(props, "recompute", obs_module_text("Prop.Recompute"), recompute_clicked, f);
 	return props;

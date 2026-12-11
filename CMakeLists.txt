@@ -49,6 +49,8 @@ target_sources(
     src/depth-model.hpp
     src/depth-png.c
     src/depth-png.h
+    src/model-download.cpp
+    src/model-download.hpp
     src/sha256.c
     src/sha256.h
 )
@@ -59,21 +61,15 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE
 find_package(ZLIB REQUIRED)
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE ZLIB::ZLIB)
 
-# La DLL de ONNX Runtime va junto al plugin con nombre propio (ver depth-model.cpp)
-set(ONNXRUNTIME_DLL "" CACHE FILEPATH "onnxruntime.dll (Windows) que se instala como schnusky-onnxruntime.dll")
-if(WIN32 AND ONNXRUNTIME_DLL)
-  install(
-    FILES "${ONNXRUNTIME_DLL}"
-    DESTINATION "${CMAKE_PROJECT_NAME}/bin/64bit"
-    RENAME schnusky-onnxruntime.dll
-    COMPONENT Runtime
-  )
-  install(
-    FILES "${CMAKE_CURRENT_SOURCE_DIR}/deps/onnxruntime/LICENSE"
-    DESTINATION "${CMAKE_PROJECT_NAME}/data"
-    RENAME onnxruntime-LICENSE.txt
-    COMPONENT Runtime
-  )
+# Model download: OBS ships libcurl on Windows, macOS and Linux have it
+find_package(CURL REQUIRED)
+target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE CURL::libcurl)
+
+if(NOT OS_WINDOWS)
+  target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_DL_LIBS})
 endif()
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
+
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/onnxruntime.cmake")
+target_bundle_onnxruntime(${CMAKE_PROJECT_NAME})

@@ -106,6 +106,15 @@ Model &Model::get()
 	return m;
 }
 
+static std::string tr(const char *key, const std::string &a = "")
+{
+	std::string s = obs_module_text(key);
+	size_t at = s.find("%1");
+	if (at != std::string::npos)
+		s.replace(at, 2, a);
+	return s;
+}
+
 #ifdef _WIN32
 static std::wstring plugin_dir()
 {
@@ -116,6 +125,21 @@ static std::wstring plugin_dir()
 	DWORD n = GetModuleFileNameW(self, path, (DWORD)(sizeof(path) / sizeof(path[0])));
 	std::wstring p(path, n);
 	return p.substr(0, p.find_last_of(L"\\/") + 1);
+}
+#else
+// Linux: <dir del .so>/schnusky-depth-engine/; macOS: Contents/Frameworks/ junto a Contents/MacOS/
+static std::string runtime_path()
+{
+	Dl_info info = {};
+	if (!dladdr(reinterpret_cast<void *>(&runtime_path), &info) || !info.dli_fname)
+		return "";
+	std::string p = info.dli_fname;
+	p = p.substr(0, p.find_last_of('/') + 1);
+#ifdef __APPLE__
+	return p + "../Frameworks/libschnusky-onnxruntime.dylib";
+#else
+	return p + "schnusky-depth-engine/libschnusky-onnxruntime.so";
+#endif
 }
 #endif
 
@@ -131,24 +155,37 @@ bool Model::load_library(std::string &err)
 	std::wstring path = plugin_dir() + L"schnusky-onnxruntime.dll";
 	HMODULE h = LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
 	if (!h) {
-		err = "no se encontró schnusky-onnxruntime.dll junto al plugin";
+		err = tr("Error.NoRuntime", "schnusky-onnxruntime.dll");
 		return false;
 	}
 	lib = h;
 	get_base = reinterpret_cast<GetApiBase>(GetProcAddress(h, "OrtGetApiBase"));
 #else
-	err = "el motor todavía no está disponible en esta plataforma";
-	return false;
+	// RTLD_LOCAL: sus símbolos no se mezclan con los de otro onnxruntime que ya esté en el proceso
+	std::string path = runtime_path();
+	void *h = path.empty() ? nullptr : dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+	if (!h) {
+		const char *why = dlerror();
+		obs_log(LOG_WARNING, "dlopen %s: %s", path.c_str(), why ? why : "?");
+#if defined(__APPLE__) && defined(__x86_64__)
+		err = tr("Error.IntelMac"); // ONNX Runtime publica macOS solo para Apple Silicon
+#else
+		err = tr("Error.NoRuntime", path);
+#endif
+		return false;
+	}
+	lib = h;
+	get_base = reinterpret_cast<GetApiBase>(dlsym(h, "OrtGetApiBase"));
 #endif
 	if (!get_base) {
-		err = "la biblioteca de ONNX Runtime no exporta OrtGetApiBase";
+		err = tr("Error.BadRuntime", "OrtGetApiBase");
 		return false;
 	}
 	const OrtApiBase *base = get_base();
 	api = base->GetApi(ORT_API_VERSION);
 	if (!api) {
-		err = std::string("ONNX Runtime ") + base->GetVersionString() + " no ofrece la API " +
-		      std::to_string(ORT_API_VERSION);
+		err = tr("Error.BadRuntime", std::string("ONNX Runtime ") + base->GetVersionString() + ", API " +
+						     std::to_string(ORT_API_VERSION));
 		return false;
 	}
 	ort_version = base->GetVersionString();
@@ -169,7 +206,7 @@ bool Model::hash_locked(const std::string &path, std::string &out, std::string &
 {
 	struct stat st;
 	if (os_stat(path.c_str(), &st) != 0) {
-		err = "no está el modelo: " + path;
+		err = tr("Error.NoModel", path);
 		return false;
 	}
 	if (path == hash_path && (int64_t)st.st_size == hash_size && (int64_t)st.st_mtime == hash_mtime) {
@@ -178,7 +215,7 @@ bool Model::hash_locked(const std::string &path, std::string &out, std::string &
 	}
 	char hex[65];
 	if (!sha256_file_hex(path.c_str(), hex)) {
-		err = "no se pudo leer el modelo";
+		err = tr("Error.ReadModel");
 		return false;
 	}
 	hash_path = path;
@@ -202,7 +239,7 @@ bool Model::ensure(const std::string &model_path, std::string &err)
 	if (!load_library(err))
 		return false;
 	if (!os_file_exists(model_path.c_str())) {
-		err = "no está el modelo: " + model_path;
+		err = tr("Error.NoModel", model_path);
 		return false;
 	}
 	if (session) {
@@ -271,7 +308,7 @@ bool Model::run(const uint8_t *rgba, uint32_t w, uint32_t h, int input_size, std
 {
 	std::lock_guard<std::mutex> lock(mtx);
 	if (!session) {
-		err = "el modelo no está cargado";
+		err = tr("Error.ModelNotLoaded");
 		return false;
 	}
 
@@ -311,7 +348,7 @@ bool Model::run(const uint8_t *rgba, uint32_t w, uint32_t h, int input_size, std
 	ORT_CHECK(api->GetTensorTypeAndShape(res, &info));
 	ORT_CHECK(api->GetDimensionsCount(info, &dims));
 	if (dims < 2 || dims > 4) {
-		err = "salida del modelo con forma inesperada";
+		err = tr("Error.ModelOutput");
 		goto fail;
 	}
 	ORT_CHECK(api->GetDimensions(info, d, dims));

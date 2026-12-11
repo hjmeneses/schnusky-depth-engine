@@ -1,0 +1,23 @@
+{
+  "forbid": [
+    {
+      "why": "OBS 33 quitó gs_image_file_t: usar gs_image_file_ex_* o gs_create_texture_file_data2",
+      "pattern": "\\bgs_image_file_(t|init|free|init_texture)\\b",
+      "paths": [
+        "src"
+      ],
+      "why_en": "OBS 33 removed gs_image_file_t: use gs_image_file_ex_* or gs_create_texture_file_data2"
+    },
+    {
+      "why": "Otros plugins traen su propio onnxruntime: cargar solo la copia con nombre propio, por ruta completa",
+      "pattern": "\"(lib)?onnxruntime\\.(dll|so|dylib)",
+      "paths": [
+        "src"
+      ],
+      "why_en": "Other plugins bring their own onnxruntime: load only the privately named copy, by full path"
+    }
+  ],
+  "smoke": [
+    "filter:schnusky_depth_engine"
+  ]
+}

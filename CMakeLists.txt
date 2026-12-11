@@ -73,4 +73,3 @@ set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_nam
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/onnxruntime.cmake")
 target_bundle_onnxruntime(${CMAKE_PROJECT_NAME})
-

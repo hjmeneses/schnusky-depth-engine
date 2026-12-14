@@ -6,6 +6,8 @@
 
 Filtro nativo para OBS Studio que calcula el **mapa de profundidad** de una foto y se lo pasa a los efectos de esa misma fuente. Los efectos usan el mapa para saber qué está cerca y qué está lejos: el bokeh desenfoca solo el fondo y la lluvia pasa por detrás de las personas.
 
+![Una calle con autos, un autobús y gente, y a su lado el mapa que calculó el filtro: lo cercano en amarillo claro, lo lejano en morado oscuro](images/depth-engine.png)
+
 El mapa sale de [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2), un modelo que corre en tu equipo con [ONNX Runtime](https://onnxruntime.ai/), solo con CPU. La foto no sale de tu equipo.
 
 Sigue el [Depth Contract v1](https://github.com/hjmeneses/schnusky-depth/blob/main/DEPTH_CONTRACT.md), así que el mapa llega a:
@@ -69,6 +71,8 @@ cmake --build --preset windows-x64 --config RelWithDebInfo
 # English
 
 Native OBS Studio filter that computes a photo's **depth map** and hands it to the effects on the same source. The effects use it to tell what is near and what is far: bokeh blurs only the background, and rain falls behind people.
+
+![A street with cars, a bus and people, next to the map the filter computed: near in light yellow, far in dark purple](images/depth-engine.png)
 
 The map comes from [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2), a model that runs on your machine with [ONNX Runtime](https://onnxruntime.ai/), CPU only. The photo never leaves your machine.
 

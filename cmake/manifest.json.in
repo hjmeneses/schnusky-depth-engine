@@ -1,0 +1,16 @@
+{
+  "display_name": "Schnusky Depth Engine",
+  "id": "com.github.hjmeneses.schnusky-depth-engine",
+  "version": "@PLUGIN_VERSION@",
+  "authors": ["hjmeneses"],
+  "name": "schnusky-depth-engine",
+  "description": "OBS filter that computes depth maps locally with Depth Anything V2 (ONNX)",
+  "os_arch": "windows-x64, macos, ubuntu-x86_64",
+  "urls": {
+    "repository": "https://github.com/hjmeneses/schnusky-depth-engine",
+    "website": "https://github.com/hjmeneses/schnusky-depth-engine",
+    "support": "https://github.com/hjmeneses/schnusky-depth-engine/issues"
+  },
+  "has_banner": false,
+  "has_icon": false
+}

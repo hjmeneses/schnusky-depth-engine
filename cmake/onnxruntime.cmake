@@ -1,6 +1,6 @@
 # ONNX Runtime (MIT), CPU only. The plugin builds against the vendored C API headers in deps/ and loads the
 # library at run time, so here it is only downloaded (pinned by SHA-256) and installed next to the plugin:
-#   Windows  bin/64bit/schnusky-onnxruntime.dll
+#   Windows  schnusky-onnxruntime.dll
 #   Linux    <libdir>/obs-plugins/schnusky-depth-engine/libschnusky-onnxruntime.so
 #   macOS    schnusky-depth-engine.plugin/Contents/Frameworks/libschnusky-onnxruntime.dylib (arm64 only)
 # The private name keeps it apart from the onnxruntime other plugins bring. ONNXRUNTIME_LIBRARY overrides the
@@ -62,7 +62,7 @@ function(target_bundle_onnxruntime target)
   endif()
   set(_license "${CMAKE_SOURCE_DIR}/deps/onnxruntime/LICENSE")
   if(OS_WINDOWS)
-    install(FILES "${ONNXRUNTIME_LIBRARY}" DESTINATION "${target}/bin/64bit" RENAME ${_ort_name} COMPONENT Runtime)
+    install(FILES "${ONNXRUNTIME_LIBRARY}" DESTINATION "${target}" RENAME ${_ort_name} COMPONENT Runtime)
     install(FILES "${_license}" DESTINATION "${target}/data" RENAME onnxruntime-LICENSE.txt COMPONENT Runtime)
     if(_ort_notices)
       install(

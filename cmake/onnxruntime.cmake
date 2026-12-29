@@ -1,7 +1,7 @@
 # ONNX Runtime (MIT), CPU only. The plugin builds against the vendored C API headers in deps/ and loads the
 # library at run time, so here it is only downloaded (pinned by SHA-256) and installed next to the plugin:
 #   Windows  schnusky-onnxruntime.dll
-#   Linux    <libdir>/obs-plugins/schnusky-depth-engine/libschnusky-onnxruntime.so
+#   Linux    <libdir>/obs-modules/plugins/schnusky-depth-engine/libschnusky-onnxruntime.so
 #   macOS    schnusky-depth-engine.plugin/Contents/Frameworks/libschnusky-onnxruntime.dylib (arm64 only)
 # The private name keeps it apart from the onnxruntime other plugins bring. ONNXRUNTIME_LIBRARY overrides the
 # download with a local copy.
@@ -84,19 +84,19 @@ function(target_bundle_onnxruntime target)
   elseif(OS_LINUX)
     install(
       FILES "${ONNXRUNTIME_LIBRARY}"
-      DESTINATION "${CMAKE_INSTALL_LIBDIR}/obs-plugins/${target}"
+      DESTINATION "${CMAKE_INSTALL_LIBDIR}/obs-modules/plugins/${target}"
       RENAME ${_ort_name}
       PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
     )
     install(
       FILES "${_license}"
-      DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/obs/obs-plugins/${target}"
+      DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/obs/obs-modules/plugins/${target}"
       RENAME onnxruntime-LICENSE.txt
     )
     if(_ort_notices)
       install(
         FILES "${_ort_notices}"
-        DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/obs/obs-plugins/${target}"
+        DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/obs/obs-modules/plugins/${target}"
         RENAME onnxruntime-ThirdPartyNotices.txt
       )
     endif()

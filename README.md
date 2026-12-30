@@ -15,7 +15,7 @@ Sigue el [Depth Contract v1](https://github.com/hjmeneses/schnusky-depth/blob/ma
 - **Schnusky FX** 0.1.2 o posterior, pack *Optical Bokeh* (parámetro *Mapa de profundidad*).
 - Shaders de **obs-shaderfilter** que declaran los parámetros del contrato (`depth_map`, `depth_gamma`, `depth_edge_bias`…), por ejemplo los de [schnusky-depth](https://github.com/hjmeneses/schnusky-depth).
 
-**Estado:** versión 0.1.1, compilada para OBS 33 y probada en Windows. El paquete de Ubuntu sale del mismo código, sin pruebas en esa plataforma. En macOS el modelo solo corre en Apple Silicon (ONNX Runtime no publica una versión para Mac Intel) y tampoco se ha probado.
+**Estado:** versión 0.1.2, compilada para OBS 33 y probada en Windows. El paquete de Ubuntu sale del mismo código, sin pruebas en esa plataforma. En macOS el modelo solo corre en Apple Silicon (ONNX Runtime no publica una versión para Mac Intel) y tampoco se ha probado.
 
 ---
 
@@ -81,7 +81,7 @@ It follows the [Depth Contract v1](https://github.com/hjmeneses/schnusky-depth/b
 - **Schnusky FX** 0.1.2 or later, *Optical Bokeh* pack (*Depth map* parameter).
 - **obs-shaderfilter** shaders that declare the contract's parameters (`depth_map`, `depth_gamma`, `depth_edge_bias`…), such as the ones in [schnusky-depth](https://github.com/hjmeneses/schnusky-depth).
 
-**Status:** version 0.1.1, built for OBS 33 and tested on Windows. The Ubuntu package is built from the same code, untested on that platform. On macOS the model only runs on Apple Silicon (ONNX Runtime ships no Intel Mac build), also untested.
+**Status:** version 0.1.2, built for OBS 33 and tested on Windows. The Ubuntu package is built from the same code, untested on that platform. On macOS the model only runs on Apple Silicon (ONNX Runtime ships no Intel Mac build), also untested.
 
 ## Usage
 
